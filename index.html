@@ -56,7 +56,7 @@ let me=null,staff=[],open=null,audio=null;
 const rang=new Set();
 const when=t=>new Date(t).toLocaleString('hi-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
 const local=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
-function el(tag,text,cls){const e=document.createElement(tag);e.textContent=tex??'';if(cls)e.className=cls;return e}
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text??'';if(cls)e.className=cls;return e}
 document.addEventListener('click',()=>{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()});
 function alertUser(t){
  say(t);navigator.vibrate&&navigator.vibrate([300,100,300]);
