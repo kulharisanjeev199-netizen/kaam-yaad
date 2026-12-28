@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>काम याद</title>
+<style>
+:root{color-scheme:light;--bg:#eef3f1;--card:#fff;--ink:#14302a;--line:#c9d8d3;--go:#0f7a5c;--on:#fff;--late:#b3261e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1d1a;--card:#172a26;--ink:#e6f1ee;--line:#2f4a43;--go:#4cc7a0;--on:#06231a;--late:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{margin:0}small{display:block}
+input,select,textarea,button,.up{font:inherit;width:100%;padding:12px;margin:4px 0;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.go{background:var(--go);color:var(--on);border:0;font-weight:700}
+.up{display:block;text-align:center;text-decoration:none}
+#sum{display:flex;gap:8px;margin:12px 0}
+#sum div{flex:1;background:var(--card);border-radius:12px;text-align:center;padding:8px}
+#sum b{display:block;font-size:26px}
+.card{background:var(--card);border-left:6px solid var(--go);border-radius:10px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+.late{border-color:var(--late)}.late small{color:var(--late)}.done{opacity:.6}
+#msg{color:var(--late);font-weight:700}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>काम याद</h1>
+<div id="msg" role="status"></div>
+<div id="login" hidden>
+<input id="phone" type="tel" placeholder="मोबाइल नंबर">
+<input id="pin" type="password" inputmode="numeric" placeholder="6 अंक का PIN">
+<button class="go" id="enter">अंदर जाएँ</button>
+</div>
+<div id="app" hidden>
+<small id="who"></small>
+<small id="trial"></small>
+<div id="sum"></div>
+<div id="boss" hidden>
+<button class="go" id="mic">🎤 बोलकर काम दें</button>
+<textarea id="text" rows="2" placeholder="जैसे: रमेश दो घंटे में GST फ़ाइल"></textarea>
+<select id="to"></select>
+<input id="due" type="datetime-local">
+<button class="go" id="add">काम भेजें</button>
+</div>
+<div id="list"></div>
+<a class="up" id="up" target="_blank" rel="noopener">⭐ प्लान लेने के लिए बात करें</a>
+<button id="out">बाहर निकलें</button>
+</div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://adgmopxuduzcxnskphhc.supabase.co','sb_publishable_Fg7iCvePu6NRltpf36wgjA_M4qeCkkm');
+const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
+let me=null,staff=[],open=null,audio=null;
+const rang=new Set();
+const when=t=>new Date(t).toLocaleString('hi-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+const local=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16);
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;return e}
+document.addEventListener('click',()=>{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()});
+function alertUser(t){
+ say(t);navigator.vibrate&&navigator.vibrate([300,100,300]);
+ if(!audio)return;
+ const o=audio.createOscillator();o.connect(audio.destination);o.frequency.value=880;o.start();o.stop(audio.currentTime+.6)}
+function guess(text){
+ const N={'आधा':.5,'आधे':.5,'एक':1,'दो':2,'तीन':3,'चार':4,'पांच':5,'पाँच':5,'छह':6,'सात':7,'आठ':8,'नौ':9,'दस':10,'ग्यारह':11,'बारह':12};
+ const s=text.split(/\s+/).map(w=>N[w]??w).join(' '),now=Date.now();
+ let m;
+ if(s.includes('तुरंत'))return now+15*60000;
+ if(m=s.match(/([\d.]+)\s*(घंटे|घंटा|मिनट)/))return now+m[1]*(m[2]==='मिनट'?60000:3600000);
+ const d=new Date(),kal=/(^|\s)कल(\s|$)/.test(s);
+ if(kal)d.setDate(d.getDate()+1);
+ if(m=s.match(/(\d{1,2})(?::(\d\d))?\s*बजे/)){
+  let h=+m[1];
+  if(h<12&&(/शाम|दोपहर|रात/.test(s)||(!s.includes('सुबह')&&h<8)))h+=12;
+  d.setHours(h,+(m[2]||0),0,0);
+  if(!kal&&d<now)d.setDate(d.getDate()+1);
+  return +d}
+ if(kal){d.setHours(10,0,0,0);return +d}
+ return now+2*3600000}
+async function start(){
+ const {data:{session}}=await db.auth.getSession();
+ $('login').hidden=!!session;$('app').hidden=!session;
+ if(!session){me=null;open=null;return}
+ const {data,error}=await db.from('staff').select('*');
+ if(error)return say('इंटरनेट जाँचें और पेज दोबारा खोलें।');
+ staff=data;me=data.find(s=>s.id===session.user.id);
+ if(!me)return say('यह नंबर किसी अस्पताल से जुड़ा नहीं है।');
+ const {data:h}=await db.from('hospitals').select('*').single();
+ $('who').textContent=(h?h.name+', ':'')+me.name;
+ if(h){const days=Math.round((new Date(h.paid_until+'T00:00')-new Date().setHours(0,0,0,0))/86400000);
+  $('trial').textContent=days>=0?'प्लान के '+days+' दिन बाकी':'प्लान की तारीख़ निकल गई है'}
+ $('boss').hidden=!me.is_doctor;$('up').hidden=!me.is_doctor;
+ $('up').href='https://wa.me/918619581819?text='+encodeURIComponent('मुझे काम याद का प्लान लेना है। '+(h?h.name:''));
+ $('to').replaceChildren(...staff.map(s=>new Option(s.id===me.id?'मुझे':s.name,s.id)));
+ load()}
+async function load(){
+ if(!me)return;
+ const {data,error}=await db.from('tasks').select('*').order('due_at');
+ if(error)return say('काम नहीं आ पाए। इंटरनेट जाँचें।');
+ const name=id=>(staff.find(s=>s.id===id)||{}).name||'';
+ if(me.is_doctor&&open)data.filter(k=>k.done_at&&open.has(k.id)).forEach(k=>alertUser('✓ '+name(k.to_staff)+' ने पूरा किया: '+k.title));
+ open=new Set(data.filter(k=>!k.done_at).map(k=>k.id));
+ const isLate=k=>!k.done_at&&new Date(k.due_at)<Date.now();
+ const today=new Date().toDateString();
+ const counts=[['बाकी',data.filter(k=>!k.done_at&&!isLate(k)).length],['अटके',data.filter(isLate).length],['आज पूरे',data.filter(k=>k.done_at&&new Date(k.done_at).toDateString()===today).length]];
+ $('sum').replaceChildren(...counts.map(([t,n])=>{const d=el('div',t);d.prepend(el('b',n));return d}));
+ const show=data.filter(k=>!k.done_at||new Date(k.done_at).toDateString()===today).sort((a,b)=>!!a.done_at-!!b.done_at);
+ $('list').replaceChildren(...(show.length?show.map(k=>{
+  const late=isLate(k);
+  const c=el('div','','card'+(k.done_at?' done':late?' late':''));
+  c.append(el('b',k.title),el('small',name(k.to_staff)+', '+when(k.due_at)+(k.done_at?'. पूरा हुआ':late?'. अटका है':'')));
+  if(!k.done_at&&k.to_staff===me.id){
+   const b=el('button','✓ हो गया','go');
+   b.onclick=async()=>{const {error}=await db.from('tasks').update({done_at:new Date().toISOString()}).eq('id',k.id);say(error?'सेव नहीं हुआ, दोबारा दबाएँ।':'शाबाश! काम पूरा हुआ।');load()};
+   c.append(b)}
+  if(late&&!rang.has(k.id)){rang.add(k.id);alertUser('रिमाइंडर: '+k.title)}
+  return c}):[el('p','अभी कोई काम नहीं है।')]))}
+function fill(){const t=$('text').value,s=staff.find(s=>!s.is_doctor&&t.includes(s.name));$('to').value=s?s.id:me.id;$('due').value=local(guess(t))}
+$('text').oninput=fill;
+$('mic').onclick=()=>{
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){$('text').focus();return say('कीबोर्ड का माइक दबाकर बोलें।')}
+ const r=new R();r.lang='hi-IN';say('सुन रहा हूँ, बोलिए...');
+ r.onresult=e=>{$('text').value=e.results[0][0].transcript;fill();say('जाँचें और काम भेजें।')};
+ r.onerror=()=>say('आवाज़ नहीं आई। माइक की अनुमति दें या कीबोर्ड का माइक दबाएँ।');
+ r.start()};
+$('enter').onclick=async()=>{
+ const {error}=await db.auth.signInWithPassword({email:$('phone').value.trim()+'@kaamyaad.test',password:$('pin').value});
+ say(error?'नंबर या PIN ग़लत है, या इंटरनेट बंद है।':'');if(!error){$('pin').value='';start()}};
+$('out').onclick=async()=>{await db.auth.signOut();say('');$('list').replaceChildren();start()};
+$('add').onclick=async()=>{
+ const title=$('text').value.trim(),due=$('due').value;
+ if(!title||!due)return say('काम और समय भरें।');
+ $('add').disabled=true;
+ const {error}=await db.from('tasks').insert({hospital_id:me.hospital_id,to_staff:$('to').value,title,due_at:new Date(due).toISOString()});
+ $('add').disabled=false;
+ if(error)return say('काम नहीं भेजा गया। प्लान की तारीख़ और इंटरनेट जाँचें।');
+ $('text').value='';say('काम भेज दिया।');load()};
+start();setInterval(load,15000);
+</script>
+</body>
+</html>
